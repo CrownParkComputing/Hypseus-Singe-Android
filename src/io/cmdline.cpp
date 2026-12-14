@@ -982,11 +982,20 @@ bool parse_cmd_line(int argc, char **argv)
             else if (strcasecmp(s, "-scorebezel") == 0) {
                 lair *game_lair_or_sa = dynamic_cast<lair *>(g_game);
                 thayers *game_thayers = dynamic_cast<thayers *>(g_game);
+                singe *game_singe = dynamic_cast<singe *>(g_game);
 
                 if ((game_lair_or_sa || game_thayers) && !get_scoreboard()) {
                     video::set_scoreboard_bezel(true);
                     g_game->m_software_scoreboard = true;
                     printline("Enabling Scoreboard bezel...");
+                } else if (game_singe) {
+                    // singe bezel scoreboards are normally enabled by the
+                    // game script itself; allowing it here lets frameworks
+                    // that only *consume* scoreBezelGetState() (and never
+                    // self-enable) light up their digital scoreboard.
+                    game_singe->bezel_type(SINGE_SB_BEZEL);
+                    game_singe->bezel_enable(true);
+                    printline("Enabling Singe scoreboard bezel...");
                 } else {
                     printline("NOTE: Scoreboard bezel is not available");
                 }

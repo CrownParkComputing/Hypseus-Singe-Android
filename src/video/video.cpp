@@ -1205,6 +1205,14 @@ bool draw_led(int value, int x, int y, unsigned char end)
         SDL_Renderer *renderer = g_scoreboard_bezel ? g_renderer : g_scoreboard_renderer;
 
         g_scoreboard_texture = SDL_CreateTextureFromSurface(renderer, g_scoreboard_blit_surface);
+        static bool traced_sb_tex = false;
+        if (!traced_sb_tex) {
+            traced_sb_tex = true;
+            fprintf(stderr, "[sbtrace] draw_led texture created=%d bezel=%d rect=%d,%d %dx%d toggle=%d\n",
+                    g_scoreboard_texture ? 1 : 0, g_scoreboard_bezel ? 1 : 0,
+                    g_scoreboard_bezel_rect.x, g_scoreboard_bezel_rect.y,
+                    g_scoreboard_bezel_rect.w, g_scoreboard_bezel_rect.h, g_bezel_toggle ? 1 : 0);
+        }
         if (!g_scoreboard_texture) return false;
 
         if (!g_scoreboard_bezel) {
@@ -1605,8 +1613,36 @@ void set_scoreboard_bezel(bool bEnabled)
          if (!g_fullscreen && g_yuv_surface)
              vid_toggle_fullscreen();
          g_fullscreen = true;
+         // scripts typically enable the bezel long after the display has
+         // been initialized, so the one-shot rect setup in the resize path
+         // has already run with the bezel disabled; force it here.
+         g_bezel_toggle = true;
      }
      g_scoreboard_bezel = bEnabled;
+}
+
+// Lazily create the scoreboard blit surface for singe games, where scripts
+// enable the bezel at runtime, long after display init has run.
+bool ensure_scoreboard_surface()
+{
+    if (g_scoreboard_blit_surface) return true;
+
+    g_scoreboard_blit_surface = SDL_CreateRGBSurfaceWithFormat(0,
+        g_scoreboard_w, g_scoreboard_h, 32, SDL_PIXELFORMAT_RGBA8888);
+
+    if (!g_scoreboard_blit_surface) {
+        fprintf(stderr, "[sbtrace] lazy surface creation FAILED: %s\n", SDL_GetError());
+        return false;
+    }
+
+    if (g_scoreboard_bezel_alpha > 1)
+        SDL_SetColorKey(g_scoreboard_blit_surface, SDL_TRUE, 0x000000ff);
+
+    if (g_scoreboard_bezel && !g_scoreboard_bezel_alpha)
+        SDL_FillRect(g_scoreboard_blit_surface, NULL, 0x000000ff);
+
+    fprintf(stderr, "[sbtrace] lazy surface created\n");
+    return true;
 }
 
 void set_aux_bezel(bool bEnabled)
@@ -2508,6 +2544,28 @@ static void vid_render_texture(SDL_Texture *texture, SDL_Rect rect)
 
 static void vid_render_bezels()
 {
+    // if the bezel was enabled after display init, the destination rect has
+    // never been computed; derive it now that dimensions are known.
+    if (g_scoreboard_bezel && g_scoreboard_bezel_rect.w == 0 && g_logical_rect.w > 0) {
+        g_bezel_scalewidth = g_logical_rect.w;
+        double bezel_ratio = static_cast<double>(g_scoreboard_h) / g_scoreboard_w;
+        double scale = 9.0 - (static_cast<double>(g_scoreboard_bezel_scale) * 2.0 / 10.0);
+        g_scoreboard_bezel_rect = {scoreboard_window_pos_x, scoreboard_window_pos_y,
+                           static_cast<int>(g_bezel_scalewidth / scale),
+                           static_cast<int>((g_bezel_scalewidth / scale) * bezel_ratio)};
+        fprintf(stderr, "[sbtrace] lazy rect computed %dx%d logical=%dx%d scale=%f\n",
+                g_scoreboard_bezel_rect.w, g_scoreboard_bezel_rect.h,
+                g_logical_rect.w, g_logical_rect.h, scale);
+    }
+    static bool traced_render = false;
+    if (!traced_render) {
+        traced_render = true;
+        fprintf(stderr, "[sbtrace] vid_render_bezels first call tex=%d rect=%d,%d %dx%d\n",
+                g_scoreboard_texture ? 1 : 0,
+                g_scoreboard_bezel_rect.x, g_scoreboard_bezel_rect.y,
+                g_scoreboard_bezel_rect.w, g_scoreboard_bezel_rect.h);
+    }
+
     if (!g_bezel_load) {
         if (!g_bezel_file.empty() && !g_bezel_texture) {
             std::string bezelpath =  g_bezel_path + std::string(PATH_SEPARATOR) + g_bezel_file;

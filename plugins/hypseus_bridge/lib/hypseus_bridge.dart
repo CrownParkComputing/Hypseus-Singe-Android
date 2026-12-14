@@ -5,8 +5,8 @@ class HypseusBridge {
     HypseusBridgePlatform.instance.setExitHandler(handler);
   }
 
-  static Future<bool> launch(List<String> args, String homeDir) =>
-      HypseusBridgePlatform.instance.launch(args, homeDir);
+  static Future<bool> launch(List<String> args, String homeDir, {String controls = 'sword'}) =>
+      HypseusBridgePlatform.instance.launch(args, homeDir, controls: controls);
 
   static Future<void> quit() => HypseusBridgePlatform.instance.quit();
 

@@ -53,6 +53,11 @@ private final class TouchControlsViewController: UIViewController {
   var keyHandler: (Int32, Bool) -> Void = { _, _ in }
   var actionHandler: (Bool) -> Void = { _ in }
   var quitHandler: () -> Void = {}
+  // "sword"/"fire": directional pad + labelled action button.
+  // "gun": lightgun game, no dpad/action - taps on the video area reach the
+  // SDL window directly (this view passes through outside its buttons) and
+  // SDL translates them into mouse aim/shoot events.
+  var profile: String = "sword"
 
   private let scanUp: Int32 = 82
   private let scanLeft: Int32 = 80
@@ -92,38 +97,52 @@ private final class TouchControlsViewController: UIViewController {
   }
 
   private func buildControls() {
-    let up = makeButton("▲", tag: Int(scanUp))
-    let left = makeButton("◀", tag: Int(scanLeft))
-    let right = makeButton("▶", tag: Int(scanRight))
-    let down = makeButton("▼", tag: Int(scanDown))
-    for button in [up, left, right, down] { view.addSubview(button) }
-
-    let sword = makeButton("SWORD", tag: actionTag, size: 70)
+    let isGun = profile == "gun"
     let start = makeButton("START", tag: Int(scanStart), size: 70)
     let coin = makeButton("COIN", tag: Int(scanCoin), size: 70)
     let quit = makeButton("EXIT", tag: quitTag, size: 70)
     quit.backgroundColor = UIColor.systemRed.withAlphaComponent(0.55)
-    for button in [sword, start, coin, quit] { view.addSubview(button) }
 
-    NSLayoutConstraint.activate([
-      up.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 84),
-      up.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -92),
-      left.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 18),
-      left.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
-      right.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 150),
-      right.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
-      down.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 84),
-      down.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
-
-      sword.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -22),
-      sword.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -170),
+    var constraints: [NSLayoutConstraint] = [
       start.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -22),
       start.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -92),
       coin.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -22),
       coin.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
-      quit.trailingAnchor.constraint(equalTo: sword.leadingAnchor, constant: -14),
-      quit.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
-    ])
+    ]
+
+    if isGun {
+      for button in [start, coin, quit] { view.addSubview(button) }
+      constraints += [
+        quit.trailingAnchor.constraint(equalTo: start.leadingAnchor, constant: -14),
+        quit.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+      ]
+    } else {
+      let up = makeButton("▲", tag: Int(scanUp))
+      let left = makeButton("◀", tag: Int(scanLeft))
+      let right = makeButton("▶", tag: Int(scanRight))
+      let down = makeButton("▼", tag: Int(scanDown))
+      for button in [up, left, right, down] { view.addSubview(button) }
+
+      let actionLabel = profile == "fire" ? "FIRE" : "SWORD"
+      let action = makeButton(actionLabel, tag: actionTag, size: 70)
+      for button in [action, start, coin, quit] { view.addSubview(button) }
+
+      constraints += [
+        up.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 84),
+        up.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -92),
+        left.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 18),
+        left.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
+        right.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 150),
+        right.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
+        down.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 84),
+        down.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+        action.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -22),
+        action.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -170),
+        quit.trailingAnchor.constraint(equalTo: action.leadingAnchor, constant: -14),
+        quit.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+      ]
+    }
+    NSLayoutConstraint.activate(constraints)
   }
 
   @objc private func buttonDown(_ sender: UIButton) {
@@ -155,6 +174,7 @@ public final class HypseusBridgePlugin: NSObject, FlutterPlugin {
   private var running = false
   private var worker: pthread_t?
   private var overlayWindow: UIWindow?
+  private var controlProfile = "sword"
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "retrobluth/hypseus", binaryMessenger: registrar.messenger())
@@ -172,6 +192,7 @@ public final class HypseusBridgePlugin: NSObject, FlutterPlugin {
         result(FlutterError(code: "bad_args", message: "launch expects args and homeDir", details: nil))
         return
       }
+      controlProfile = (arguments["controls"] as? String) ?? "sword"
       launch(args: args, homeDir: homeDir, result: result)
     case "quit":
       quitEmulation()
@@ -328,6 +349,7 @@ public final class HypseusBridgePlugin: NSObject, FlutterPlugin {
   private func showTouchControls() {
     hideTouchControls()
     let controller = TouchControlsViewController()
+    controller.profile = controlProfile
     controller.keyHandler = { [weak self] scancode, down in self?.sendKey(scancode, down: down) }
     controller.actionHandler = { [weak self] down in self?.sendAction(down: down) }
     controller.quitHandler = { [weak self] in self?.quitEmulation() }

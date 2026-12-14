@@ -8,10 +8,11 @@ class MethodChannelHypseusBridge extends HypseusBridgePlatform {
   final methodChannel = const MethodChannel('retrobluth/hypseus');
 
   @override
-  Future<bool> launch(List<String> args, String homeDir) async {
+  Future<bool> launch(List<String> args, String homeDir, {String controls = 'sword'}) async {
     final value = await methodChannel.invokeMethod<bool>('launch', <String, Object>{
       'args': args,
       'homeDir': homeDir,
+      'controls': controls,
     });
     return value ?? false;
   }

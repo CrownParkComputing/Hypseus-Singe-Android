@@ -358,6 +358,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       args.add(pack.script!);
       if (!pack.scriptIsZip) {
         args.addAll(['-singedir', p.dirname(pack.script!)]);
+      } else {
+        // Framework-based zipped packs drive hypseus's digital LED score
+        // panel when it is enabled, and fall back to sprite scores when it
+        // is not; turn it on so scores/lives/credits show arcade-style.
+        args.add('-scorebezel');
       }
     }
     return args;
@@ -377,7 +382,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
         DeviceOrientation.landscapeLeft,
         DeviceOrientation.landscapeRight,
       ]);
-      final ok = await HypseusBridge.launch(args, _homeDir);
+      // Pick the on-screen control profile for the game: gun games get a
+      // minimal layout (tap-to-shoot on the video area), action games get
+      // the dpad with an appropriately labelled action button.
+      final id = pack.id.toLowerCase();
+      final controls = id.contains('maddog') || id.contains('mad_dog')
+          ? 'gun'
+          : id.startsWith('sae') || id.contains('space')
+              ? 'fire'
+              : 'sword';
+      final ok = await HypseusBridge.launch(args, _homeDir, controls: controls);
       if (!mounted) return;
       setState(() {
         _launching = ok;

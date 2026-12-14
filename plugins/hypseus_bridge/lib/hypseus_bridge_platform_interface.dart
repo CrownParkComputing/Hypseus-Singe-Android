@@ -16,7 +16,7 @@ abstract class HypseusBridgePlatform extends PlatformInterface {
     _instance = instance;
   }
 
-  Future<bool> launch(List<String> args, String homeDir) {
+  Future<bool> launch(List<String> args, String homeDir, {String controls = 'sword'}) {
     throw UnimplementedError('launch() has not been implemented.');
   }
 

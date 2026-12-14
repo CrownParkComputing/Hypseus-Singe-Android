@@ -196,6 +196,7 @@ void set_aspect_change(int aspectWidth, int aspectHeight);
 void set_scoreboard_window_position(int, int);
 void set_aux_bezel_position(int, int);
 void set_scoreboard_bezel(bool bEnabled);
+bool ensure_scoreboard_surface();
 void set_scoreboard_bezel_alpha(int8_t value);
 void set_scoreboard_bezel_scale(int value);
 void set_aux_bezel_scale(int value);

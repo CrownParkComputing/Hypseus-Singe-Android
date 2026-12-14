@@ -1618,6 +1618,22 @@ void sep_minseek(unsigned int delay)
 
 void sep_startup(const char *data)
 {
+    // Reset per-game state: on iOS games relaunch within the same process,
+    // so launch-mode statics from a previous game must not leak into this one
+    // (a zip game's m_zlua_arg otherwise makes plain-script games fatal).
+    m_zlua_arg       = false;
+    m_rom_zip        = false;
+    m_upgrade_overlay = 0;
+    m_pixelready     = false;
+    m_altgame.clear();
+    m_zipList.clear();
+    g_zipFile        = NULL;
+    g_pause_state    = false;
+    // io path-rewrite mode is per-game too: zip games set zipath (redirecting
+    // io.input into the ramdir) which must not leak into plain-script games.
+    lua_set_zipath(false);
+    lua_set_espath(false);
+
     m_mixerT mixer;
     m_soundT sound;
     m_spriteT sprite;

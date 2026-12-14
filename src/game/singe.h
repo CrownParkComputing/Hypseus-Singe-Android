@@ -308,6 +308,9 @@ class singe : public game
     void process_keyup(SDL_Keycode, int[][2]);
 
 
+    void bezel_enable(bool);
+    void bezel_type(uint8_t);
+
   private:
     // callback function for singe to pass error messages to us
     static void set_last_error(const char *cpszErrMsg);
@@ -347,8 +350,6 @@ class singe : public game
 
     void block_quit(bool);
 
-    void bezel_enable(bool);
-    void bezel_type(uint8_t);
     void bezel_clear(bool);
     void second_score(bool);
     void bezel_credits(uint8_t);

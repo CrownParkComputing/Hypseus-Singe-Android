@@ -829,6 +829,7 @@ void singe::bezel_enable(bool bEnable)
     g_game->m_software_scoreboard = m_bezel_scoreboard =
                g_bezelboard.repaint = bEnable;
     video::set_scoreboard_bezel(bEnable);
+    if (bEnable) video::ensure_scoreboard_surface();
 }
 
 void singe::set_custom_overlay(uint16_t w, uint16_t h)
