@@ -437,6 +437,22 @@ static void format_fullscreen_render()
 
     w = g_bForceAspect ? (h * 4) / 3 : (g_bIgnoreAspect ? static_cast<int>(h * ratio) : w);
 
+    // Aspect-fit inside the logical render rect. The original logic only
+    // constrained height, which is correct for landscape windows but crops
+    // the sides when the window is portrait (e.g. an iPad held upright):
+    // the scaled width ends up wider than the window. Rescale by whichever
+    // dimension overflows so the whole frame is always visible.
+    if (!g_bIgnoreAspect && w > 0 && h > 0) {
+        if (w > g_logical_rect.w) {
+            h = (h * g_logical_rect.w) / w;
+            w = g_logical_rect.w;
+        }
+        if (h > g_logical_rect.h) {
+            w = (w * g_logical_rect.h) / h;
+            h = g_logical_rect.h;
+        }
+    }
+
     g_scaling_rect.w = (w * g_scalefactor) / 100;
     g_scaling_rect.h = (h * g_scalefactor) / 100;
     g_scaling_rect.x = (g_logical_rect.w - g_scaling_rect.w) / 2;

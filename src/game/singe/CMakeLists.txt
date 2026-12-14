@@ -46,6 +46,10 @@ if( ABSTRACT_SINGE )
     set_source_files_properties( luretro.c PROPERTIES COMPILE_FLAGS -DABSTRACT_SINGE )
 endif( ABSTRACT_SINGE )
 
+if( IOS )
+    set_source_files_properties( luretro.c PROPERTIES COMPILE_FLAGS "-DABSTRACT_SINGE -DTARGET_IOS" )
+endif( IOS )
+
 set_source_files_properties( random.c rs232_windows.c PROPERTIES COMPILE_FLAGS -Wno-unused-function )
 
 if( CMAKE_SYSTEM_PROCESSOR MATCHES "arm*|aarch64" )

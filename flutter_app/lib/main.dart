@@ -76,6 +76,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void initState() {
     super.initState();
     HypseusBridge.setExitHandler((code) {
+      SystemChrome.setPreferredOrientations(const []);
       if (!mounted) return;
       setState(() {
         _launching = false;
@@ -370,6 +371,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     });
     try {
       final args = await _argsFor(pack);
+      // Laserdisc games are 4:3 landscape content; rotate the device
+      // landscape for the duration of play so the frame uses the screen.
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
       final ok = await HypseusBridge.launch(args, _homeDir);
       if (!mounted) return;
       setState(() {

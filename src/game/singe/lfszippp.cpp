@@ -98,13 +98,17 @@ extern "C" int zip_iter_factory(lua_State* L) {
 
     std::string prefix(path);
 
-    // CrownPark packs store zip entries without the leading "singe/" prefix
-    // that legacy scripts embed in paths.
-    if (prefix.compare(0, 6, "singe/") == 0) {
-        prefix = prefix.substr(6);
-    }
     if (!prefix.empty() && prefix.back() != '/') {
         prefix += '/';
+    }
+
+    // CrownPark packs are inconsistent: some zips store entries with the
+    // "singe/" prefix that scripts embed in paths, others omit it. Match
+    // both forms rather than assuming either layout.
+    std::vector<std::string> prefixes;
+    prefixes.push_back(prefix);
+    if (prefix.compare(0, 6, "singe/") == 0) {
+        prefixes.push_back(prefix.substr(6));
     }
 
     *g_zlfs = true;
@@ -116,12 +120,15 @@ extern "C" int zip_iter_factory(lua_State* L) {
 
     for (const ZipEntry& entry : entries) {
         const std::string& name = entry.getName();
-        if (name.compare(0, prefix.size(), prefix) == 0) {
-            std::string rest = name.substr(prefix.size());
-            if (rest.empty()) continue;
-            size_t slash_pos = rest.find('/');
-            std::string child_name = (slash_pos == std::string::npos) ? rest : rest.substr(0, slash_pos);
-            if (!child_name.empty()) child.insert(child_name);
+        for (const std::string& p : prefixes) {
+            if (name.compare(0, p.size(), p) == 0) {
+                std::string rest = name.substr(p.size());
+                if (rest.empty()) continue;
+                size_t slash_pos = rest.find('/');
+                std::string child_name = (slash_pos == std::string::npos) ? rest : rest.substr(0, slash_pos);
+                if (!child_name.empty()) child.insert(child_name);
+                break;
+            }
         }
     }
 
@@ -169,6 +176,14 @@ extern "C" int zip_file_info(lua_State* L) {
 
     *g_zlfs = true;
     ZipEntry entry = g_zf->getEntry(file);
+
+    if (entry.isNull()) {
+        // CrownPark packs inconsistently include or omit the "singe/" prefix
+        std::string stripped(file);
+        if (stripped.compare(0, 6, "singe/") == 0) {
+            entry = g_zf->getEntry(stripped.substr(6).c_str());
+        }
+    }
 
     if (entry.getSize() == 0) {
         std::string suffix(file);

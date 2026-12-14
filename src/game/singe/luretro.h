@@ -28,7 +28,7 @@
 #ifndef luretro_h
 #define luretro_h
 
-#define REWRITE_MAXPATH 128
+#define REWRITE_MAXPATH 512
 
 unsigned char get_espath();
 unsigned char get_zipath();

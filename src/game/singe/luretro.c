@@ -100,6 +100,17 @@ void lua_espath(const char *src, char *dst, int dstsize)
     if (bPath(src, "singe/")) {
         folder = PATH_SINGE;
         src += 6;
+#ifdef TARGET_IOS
+        // On iOS the singedir passed by the host already points inside the
+        // game folder, so the game directory component of "singe/<game>/..."
+        // paths must be dropped rather than rewritten to a "<game>.hypseus"
+        // sibling directory as on Android/ES. Framework paths keep their
+        // component since they live outside the game folder.
+        if (path != PATH_FRAMEWORK) {
+            const char* slash = strchr(src, '/');
+            if (slash) src = slash + 1;
+        }
+#endif
     }
 
     #define SAFE_APPEND_STR(str)                                   \
@@ -152,7 +163,11 @@ void lua_espath(const char *src, char *dst, int dstsize)
                     SAFE_APPEND_CH('/');
                     break;
                 default:
-#ifdef ABSTRACT_SINGE
+#ifdef TARGET_IOS
+                    // iOS resolves singe paths inside the game folder itself
+                    // (see above), so subdirectory separators pass through.
+                    SAFE_APPEND_CH('/');
+#elif defined(ABSTRACT_SINGE)
                     SAFE_APPEND_STR(".hypseus/");
 #else
                     SAFE_APPEND_STR(".daphne/");
