@@ -2,6 +2,22 @@
 
 This repository builds Android APKs for Hypseus Singe and publishes them through GitHub Actions.
 
+## iPadOS / Retro-Bluth
+
+The iPadOS port lives in `flutter_app/` and uses the SwiftPM plugin in
+`plugins/hypseus_bridge/` to load the cross-compiled `hypseus.framework`.
+
+- Linux development IPA: `tools/build-ios-linux.sh` (debug/iosbox artifact at
+  `flutter_app/build/iosbox/Runner.ipa`).
+- iOS core only: `tools/build-ios-core.sh`.
+- Release IPA/App Store pipeline: `.github/workflows/ios-release.yml`.
+- Build and runtime details: `doc/IOS_BUILD.md`.
+- App Store release runbook: `doc/APP_STORE_RELEASE.md`.
+
+The iPad app is document-browser friendly: Files access is already in
+`Runner/Info.plist`, and users copy extracted game packs into **On My iPad →
+Retro-Bluth**. Commercial game footage and ROMs are not bundled.
+
 ## CI Releases and Versioning
 
 - Every successful build on `main` or `master` creates or updates a GitHub Release.

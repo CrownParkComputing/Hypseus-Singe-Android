@@ -38,7 +38,7 @@ if( NOT _libmpeg2_have_valid_archive )
     )
 endif()
 
-if( ANDROID )
+if( ANDROID OR IOS )
     set( LIBMPEG2_ROOT ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/libmpeg2-src )
     set( LIBMPEG2_SRC_ROOT ${LIBMPEG2_ROOT}/libmpeg2-master )
     set( LIBMPEG2_CONFIG_H ${LIBMPEG2_SRC_ROOT}/config.h )
@@ -50,7 +50,7 @@ if( ANDROID )
     endif()
 
     file( WRITE ${LIBMPEG2_CONFIG_H}
-"/* Auto-generated for Android CMake build */\n
+"/* Auto-generated for embedded CMake builds */\n
 #define HAVE_INTTYPES_H 1\n
 #define HAVE_STDINT_H 1\n
 #define HAVE_MEMORY_H 1\n

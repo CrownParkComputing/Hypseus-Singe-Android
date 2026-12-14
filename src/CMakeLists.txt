@@ -4,6 +4,10 @@ set(PKG_VERSION "v2.12.1")
 
 project(hypseus C CXX ASM)
 
+if(IOS)
+    enable_language(OBJC)
+endif()
+
 option(BENCHMARK        "Benchmark"             OFF)
 option(DEBUG            "Debug"                 OFF)
 option(VLDP_DEBUG       "VLDP Debug"            OFF)
@@ -60,13 +64,15 @@ include(BuildLibMPEG2)
 
 set (CMAKE_CXX_STANDARD 11)
 
-if (NOT ANDROID)
+if (NOT ANDROID AND NOT IOS)
     PKG_SEARCH_MODULE(SDL2 REQUIRED sdl2)
     PKG_SEARCH_MODULE(SDL2_TTF REQUIRED SDL2_ttf)
     PKG_SEARCH_MODULE(SDL2_MIXER REQUIRED SDL2_mixer)
 else()
-    # Android 15+ can run with 16KB pages; ensure produced ELF segments are aligned.
-    add_link_options(-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
+    if(ANDROID)
+        # Android 15+ can run with 16KB pages; ensure produced ELF segments are aligned.
+        add_link_options(-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
+    endif()
     include(BuildAndroidDeps)
 endif()
 build_libmpeg2( )
@@ -99,7 +105,7 @@ include_directories(
     ${SDL2_INCLUDE_DIRS}
 )
 
-if(ANDROID)
+if(ANDROID OR IOS)
     include_directories(
         ${SDL2_TTF_INCLUDE_DIRS}
         ${SDL2_IMAGE_INCLUDE_DIRS}
@@ -136,7 +142,7 @@ add_dependencies( ldp-out vldp )
 add_dependencies( game vldp )
 add_dependencies( sound vldp )
 
-if(NOT ANDROID)
+if(NOT ANDROID AND NOT IOS)
     find_package(SDL2 REQUIRED)
     find_package(SDL2_TTF REQUIRED)
     find_package(SDL2_IMAGE REQUIRED)
@@ -144,9 +150,9 @@ if(NOT ANDROID)
     find_package(Vorbis REQUIRED)
 endif()
 
-if(APPLE)
+if(APPLE AND NOT IOS)
     set( SDL2_LIBRARIES ${SDL2_LIBRARY} )
-endif(APPLE)
+endif()
 
 set(HYPSEUS_MAIN_SOURCES
     hypseus.cpp
@@ -156,6 +162,16 @@ set(HYPSEUS_MAIN_SOURCES
 if(ANDROID)
     list(APPEND HYPSEUS_MAIN_SOURCES android/hypseus_android_jni.cpp)
     add_library(hypseus SHARED ${HYPSEUS_MAIN_SOURCES})
+elseif(IOS)
+    if(NOT CMAKE_HOST_APPLE)
+        list(APPEND HYPSEUS_MAIN_SOURCES ios/hypseus_ios_compat.m)
+    endif()
+    add_library(hypseus SHARED ${HYPSEUS_MAIN_SOURCES})
+    set_target_properties(hypseus PROPERTIES
+        OUTPUT_NAME hypseus
+        MACOSX_RPATH ON
+        INSTALL_NAME_DIR "@rpath"
+    )
 else()
     add_executable(hypseus ${HYPSEUS_MAIN_SOURCES})
 endif()
@@ -173,6 +189,14 @@ if(ANDROID)
         vorbisfile vorbisenc vorbis ogg zip
         SDL2-static ${SDL2_TTF_LIBRARY} SDL2_image SDL2_mixer
         android log
+    )
+elseif(IOS)
+    # Same statically linked dependency set as Android, without the Android
+    # system libraries. SDL propagates the required Apple frameworks itself.
+    target_link_libraries( hypseus
+        vorbisfile vorbisenc vorbis ogg zip
+        SDL2-static ${SDL2_TTF_LIBRARY} SDL2_image SDL2_mixer
+        "-framework ImageIO" "-framework MobileCoreServices"
     )
 else()
     target_link_libraries( hypseus

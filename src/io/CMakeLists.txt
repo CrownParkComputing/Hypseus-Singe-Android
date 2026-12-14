@@ -13,7 +13,7 @@ set( LIB_HEADERS
 
 find_package(ZLIB REQUIRED)
 
-if(ANDROID)
+if(ANDROID OR IOS)
     # libzip is built from source by BuildAndroidDeps.cmake (FetchContent).
     # The 'zip' target will be available after FetchContent_MakeAvailable(libzip).
     # We set variables now; the target link by name 'zip' is resolved at link time.
@@ -57,7 +57,7 @@ if (_libzip_pkgcfg)
     endif()
 endif()
 
-endif() # NOT ANDROID
+endif() # embedded or system libzip
 
 if (LIBZIP_FOUND)
     message(STATUS "libzip found: Version ${LIBZIP_VERSION}")
@@ -67,7 +67,7 @@ if (LIBZIP_FOUND)
     endif()
 
     if (NOT TARGET libzip::zip)
-        if(ANDROID)
+        if(ANDROID OR IOS)
             # 'zip' target created by FetchContent; alias it.
             add_library(libzip::zip INTERFACE IMPORTED)
             target_link_libraries(libzip::zip INTERFACE zip)

@@ -66,3 +66,17 @@ android-app/gradle_home_tmp/
 
 # Local gradle home in workspace root
 gradle_home_temp/
+
+# iOS cross-build artifacts
+build-ios/
+native-cache/
+src/build-linux/
+build-ios-macos/
+
+# Generated iOS core binary wrappers; rebuild with tools/build-ios-core*.sh
+flutter_app/ios/Frameworks/
+plugins/hypseus_bridge/ios/hypseus_bridge/hypseus.xcframework/
+
+# Generated plugin example app; not used by Retro-Bluth
+plugins/hypseus_bridge/example/
+flutter_app/test/widget_test.dart.disabled

@@ -203,6 +203,9 @@ set(SDL2MIXER_SAMPLES       OFF CACHE BOOL "" FORCE)
 set(SDL2MIXER_VORBIS        "STB" CACHE STRING "" FORCE)   # stb_vorbis, no libogg needed
 set(SDL2MIXER_VORBIS_STB    ON  CACHE BOOL "" FORCE)
 set(SDL2MIXER_OPUS          OFF CACHE BOOL "" FORCE)       # Opus also vendors ogg
+set(SDL2MIXER_VENDORED       ON  CACHE BOOL "" FORCE)       # Match Android: no system FluidSynth/etc.
+set(SDL2MIXER_CMD           OFF CACHE BOOL "" FORCE)       # No external music player process on embedded targets
+set(SDL2MIXER_MIDI_NATIVE   OFF CACHE BOOL "" FORCE)       # no CoreAudio MIDI on iOS; timidity covers MIDI files
 set(SDL2MIXER_OGG_VENDORED  OFF CACHE BOOL "" FORCE)       # don't vendor libogg
 set(SDL2MIXER_WAVPACK       OFF CACHE BOOL "" FORCE)
 set(SDL2MIXER_FLAC          OFF CACHE BOOL "" FORCE)
@@ -214,6 +217,15 @@ if(TARGET SDL2_mixer)
 endif()
 
 # ---- libzip ----
+# iOS does not provide the optional Annex K *_s functions. libzip's
+# check_function_exists() probes can link false positives under the ld64.lld
+# cross toolchain, so pin them off before FetchContent configures libzip.
+set(HAVE_MEMCPY_S OFF CACHE INTERNAL "" FORCE)
+set(HAVE_STRNCPY_S OFF CACHE INTERNAL "" FORCE)
+set(HAVE_SNPRINTF_S OFF CACHE INTERNAL "" FORCE)
+set(HAVE_STRERROR_S OFF CACHE INTERNAL "" FORCE)
+set(HAVE_STRERRORLEN_S OFF CACHE INTERNAL "" FORCE)
+set(HAVE_LOCALTIME_S OFF CACHE INTERNAL "" FORCE)
 set(BUILD_SHARED_LIBS      OFF CACHE BOOL "" FORCE)
 set(ENABLE_OPENSSL         OFF CACHE BOOL "" FORCE)
 set(ENABLE_MBEDTLS         OFF CACHE BOOL "" FORCE)

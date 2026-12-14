@@ -1,0 +1,224 @@
+-- ---------------------------------------------------------------------------
+-- Retro-Hypseus Demo Disc
+--
+-- A tiny, fully original laserdisc game used for store review and for smoke
+-- testing a build on a device that has no retail game data.  It drives the
+-- procedurally generated disc produced by tool/make_demo_disc.py.
+--
+-- Deliberately standalone: it does NOT dofile() the Singe "Framework", load
+-- fonts or load sprites, so it runs from a bare install with nothing staged
+-- but the disc itself.  All on-screen text is baked into the video; the
+-- overlay is used only for the score pips and the hit/miss flash.
+--
+-- Chapter frames below must match CHAPTERS in tool/make_demo_disc.py.
+-- ---------------------------------------------------------------------------
+
+MYDIR = "demo"
+MovieFPS = 30
+
+-- Hypseus input codes (src/io/input.h).
+local SWITCH_UP      = 0
+local SWITCH_LEFT    = 1
+local SWITCH_DOWN    = 2
+local SWITCH_RIGHT   = 3
+local SWITCH_START1  = 4
+local SWITCH_BUTTON1 = 6
+local SWITCH_COIN1   = 9
+
+-- Disc states (src/ldp-out/ldp.h).
+local LDP_SEARCHING = 1
+local LDP_STOPPED   = 2
+local LDP_PLAYING   = 3
+local LDP_PAUSED    = 4
+
+local ATTRACT_START, ATTRACT_END = 0, 179
+local READY_START,   READY_END   = 180, 239
+local WIN_START,     WIN_END     = 690, 839
+local LOSE_START,    LOSE_END    = 840, 989
+
+-- The cue chapters. `open` is the frame the prompt appears on screen, `close`
+-- the last frame an answer counts; both are inclusive.
+local CUES = {
+  { start = 240, open = 270, close = 389, key = SWITCH_LEFT  },
+  { start = 390, open = 420, close = 539, key = SWITCH_RIGHT },
+  { start = 540, open = 570, close = 689, key = SWITCH_UP    },
+}
+
+local OVERLAY_W, OVERLAY_H = 320, 240
+
+local state      = "attract"
+local cueIndex   = 1
+local hits       = 0
+local answered   = false   -- guards against double-scoring one cue
+local flash      = 0       -- frames of hit/miss flash left
+local flashGood  = false
+local pendingPlay = false
+
+overlaySetResolution(OVERLAY_W, OVERLAY_H)
+
+-- Must happen before the first discSearch(): hypseus divides by the disc FPS
+-- when it works out the audio seek position, and it starts out at zero.
+discSetFPS(MovieFPS)
+
+-- Search, then start playback once the disc reports the seek finished.  A
+-- discPlay() issued while LDP_SEARCHING is still in progress is dropped, which
+-- is why this is a two-step handshake rather than search-then-play inline.
+local function seekTo(frame)
+  pendingPlay = true
+  discSearch(frame)
+end
+
+local function enterAttract()
+  state = "attract"
+  hits = 0
+  cueIndex = 1
+  seekTo(ATTRACT_START)
+end
+
+local function enterCue(index)
+  cueIndex = index
+  answered = false
+  state = "cue"
+  seekTo(CUES[index].start)
+end
+
+local function enterWin()
+  state = "win"
+  seekTo(WIN_START)
+end
+
+local function enterLose()
+  state = "lose"
+  seekTo(LOSE_START)
+end
+
+local function answerCue(correct)
+  answered = true
+  flash = 12
+  flashGood = correct
+  if correct then
+    hits = hits + 1
+    if cueIndex >= #CUES then
+      enterWin()
+    else
+      enterCue(cueIndex + 1)
+    end
+  else
+    enterLose()
+  end
+end
+
+-- --- overlay -------------------------------------------------------------
+
+local function drawBox(x1, y1, x2, y2)
+  overlayBox(x1, y1, x2, y2)
+end
+
+local function drawOverlay()
+  overlayClear()
+
+  -- Score pips: one per cue, filled once earned.
+  for i = 1, #CUES do
+    local x = 12 + (i - 1) * 22
+    if i <= hits then
+      colorForeground(120, 255, 170, 255)
+      for y = 12, 24 do
+        overlayLine(x, y, x + 14, y)
+      end
+    else
+      colorForeground(90, 100, 120, 255)
+      drawBox(x, 12, x + 14, 24)
+    end
+  end
+
+  -- Hit/miss flash: a border around the whole overlay.
+  if flash > 0 then
+    if flashGood then
+      colorForeground(120, 255, 170, 255)
+    else
+      colorForeground(255, 90, 90, 255)
+    end
+    drawBox(2, 2, OVERLAY_W - 3, OVERLAY_H - 3)
+    drawBox(4, 4, OVERLAY_W - 5, OVERLAY_H - 5)
+    flash = flash - 1
+  end
+
+  return 1
+end
+
+-- --- callbacks -----------------------------------------------------------
+
+function onOverlayUpdate()
+  if pendingPlay then
+    local ds = discGetState()
+    if ds == LDP_PAUSED or ds == LDP_STOPPED then
+      discPlay()
+      pendingPlay = false
+    end
+    return drawOverlay()
+  end
+
+  local frame = discGetFrame()
+
+  if state == "attract" then
+    if frame >= ATTRACT_END then seekTo(ATTRACT_START) end
+
+  elseif state == "ready" then
+    if frame >= READY_END then enterCue(1) end
+
+  elseif state == "cue" then
+    local cue = CUES[cueIndex]
+    -- Ran past the window without a correct answer.
+    if not answered and frame > cue.close then answerCue(false) end
+
+  elseif state == "win" then
+    if frame >= WIN_END then enterAttract() end
+
+  elseif state == "lose" then
+    if frame >= LOSE_END then enterAttract() end
+  end
+
+  return drawOverlay()
+end
+
+function onInputPressed(input, mouseID)
+  if state == "attract" then
+    if input == SWITCH_START1 or input == SWITCH_BUTTON1
+       or input == SWITCH_COIN1 then
+      state = "ready"
+      seekTo(READY_START)
+    end
+    return
+  end
+
+  if state == "cue" and not answered then
+    local cue = CUES[cueIndex]
+    local frame = discGetFrame()
+    -- Only directional presses count; ignore start/coin so a stray press
+    -- can't fail the player.
+    if input == SWITCH_UP or input == SWITCH_DOWN
+       or input == SWITCH_LEFT or input == SWITCH_RIGHT then
+      if frame < cue.open then
+        answerCue(false)            -- jumped the gun
+      else
+        answerCue(input == cue.key)
+      end
+    end
+    return
+  end
+
+  if state == "win" or state == "lose" then
+    if input == SWITCH_START1 or input == SWITCH_BUTTON1 then
+      enterAttract()
+    end
+  end
+end
+
+function onInputReleased(input, mouseID)
+end
+
+function onShutdown()
+end
+
+-- Start the disc.
+enterAttract()

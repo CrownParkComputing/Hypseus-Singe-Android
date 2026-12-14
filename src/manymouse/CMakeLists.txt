@@ -1,4 +1,4 @@
-if(ANDROID)
+if(ANDROID OR IOS)
     set( LIB_SOURCES
         manymouse.c
         android_stubs.c
