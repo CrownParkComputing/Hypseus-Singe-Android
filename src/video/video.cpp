@@ -37,6 +37,103 @@
 #include "../ldp-out/ldp-vldp.h"
 #include "../timer/timer.h"
 #include "icon.h"
+
+#if defined(__APPLE__) && defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+#define HYPSEUS_IOS 1
+#include <dispatch/dispatch.h>
+#include <pthread.h>
+// SDL's UIKit backend assumes window and renderer creation happen on the
+// main thread. Hypseus runs its game loop on a dedicated pthread, so marshal
+// the creation calls synchronously; the Flutter-driven main runloop is free
+// to execute them.
+static void hypseus_create_window_trampoline(void *ctx)
+{
+    void **args = (void **)ctx;
+    typedef SDL_Window *(*fn_t)(const char *, int, int, int, int, Uint32);
+    args[7] = (void *)((fn_t)args[0])((const char *)args[1], (int)(intptr_t)args[2],
+        (int)(intptr_t)args[3], (int)(intptr_t)args[4], (int)(intptr_t)args[5],
+        (Uint32)(uintptr_t)args[6]);
+}
+
+static SDL_Window *ios_SDL_CreateWindow(const char *title, int x, int y, int w, int h, Uint32 flags)
+{
+    if (pthread_main_np())
+        return SDL_CreateWindow(title, x, y, w, h, flags);
+    void *args[8] = {(void *)&SDL_CreateWindow, (void *)title, (void *)(intptr_t)x,
+                     (void *)(intptr_t)y, (void *)(intptr_t)w, (void *)(intptr_t)h,
+                     (void *)(uintptr_t)flags, NULL};
+    dispatch_sync_f(dispatch_get_main_queue(), args, hypseus_create_window_trampoline);
+    return (SDL_Window *)args[7];
+}
+
+struct renderer_call {
+    SDL_Window *window;
+    int index;
+    Uint32 flags;
+    SDL_Renderer *result;
+};
+
+static void hypseus_create_renderer_trampoline(void *ctx)
+{
+    struct renderer_call *call = (struct renderer_call *)ctx;
+    call->result = SDL_CreateRenderer(call->window, call->index, call->flags);
+}
+
+static SDL_Renderer *ios_SDL_CreateRenderer(SDL_Window *window, int index, Uint32 flags)
+{
+    if (pthread_main_np())
+        return SDL_CreateRenderer(window, index, flags);
+    struct renderer_call call = {window, index, flags, NULL};
+    dispatch_sync_f(dispatch_get_main_queue(), &call, hypseus_create_renderer_trampoline);
+    return call.result;
+}
+template <typename Fn>
+static void ios_run_on_main(Fn fn)
+{
+    if (pthread_main_np()) {
+        fn();
+        return;
+    }
+    struct call { Fn *f; } c{&fn};
+    dispatch_sync_f(dispatch_get_main_queue(), &c, [](void *ctx) {
+        struct call *cc = (struct call *)ctx;
+        (*cc->f)();
+    });
+}
+
+void ios_SDL_DestroyWindow(SDL_Window *w)
+{
+    ios_run_on_main([w] { SDL_DestroyWindow(w); });
+}
+
+void ios_SDL_DestroyRenderer(SDL_Renderer *r)
+{
+    ios_run_on_main([r] { SDL_DestroyRenderer(r); });
+}
+
+void ios_SDL_HideWindow(SDL_Window *w)
+{
+    ios_run_on_main([w] { SDL_HideWindow(w); });
+}
+
+void ios_SDL_Quit()
+{
+    ios_run_on_main([] { SDL_Quit(); });
+}
+#else
+static SDL_Window *ios_SDL_CreateWindow(const char *title, int x, int y, int w, int h, Uint32 flags)
+{
+    return SDL_CreateWindow(title, x, y, w, h, flags);
+}
+static SDL_Renderer *ios_SDL_CreateRenderer(SDL_Window *window, int index, Uint32 flags)
+{
+    return SDL_CreateRenderer(window, index, flags);
+}
+#define ios_SDL_DestroyWindow SDL_DestroyWindow
+#define ios_SDL_DestroyRenderer SDL_DestroyRenderer
+#define ios_SDL_HideWindow SDL_HideWindow
+#define ios_SDL_Quit SDL_Quit
+#endif
 #include "video.h"
 #include <SDL_syswm.h> // rdg2010
 #include <SDL_image.h> // screenshot
@@ -255,7 +352,7 @@ static void resize_cleanup()
     if (g_renderer) {
         SDL_RenderClear(g_renderer);
         SDL_RenderPresent(g_renderer);
-        SDL_DestroyRenderer(g_renderer);
+        ios_SDL_DestroyRenderer(g_renderer);
     }
 
     g_rtr_texture = NULL;
@@ -421,11 +518,11 @@ static SDL_Renderer *create_renderer_with_fallback(SDL_Window *window, Uint32 fl
     }
 
     if (chain_len == 0)
-        return SDL_CreateRenderer(window, -1, flags);
+        return ios_SDL_CreateRenderer(window, -1, flags);
 
     for (int i = 0; i < chain_len; ++i) {
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, driver_chain[i]);
-        renderer = SDL_CreateRenderer(window, -1, flags);
+        renderer = ios_SDL_CreateRenderer(window, -1, flags);
         if (renderer) {
             LOGI << fmt("Using SDL renderer backend: %s", driver_chain[i]);
             return renderer;
@@ -433,7 +530,7 @@ static SDL_Renderer *create_renderer_with_fallback(SDL_Window *window, Uint32 fl
     }
 
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "");
-    return SDL_CreateRenderer(window, -1, flags);
+    return ios_SDL_CreateRenderer(window, -1, flags);
 }
 
 bool init_display()
@@ -542,11 +639,11 @@ bool init_display()
     } else {
 
         if (g_teardown && g_window) {
-            SDL_DestroyWindow(g_window);
+            ios_SDL_DestroyWindow(g_window);
             SDL_Delay(40);
         }
 
-        g_window = SDL_CreateWindow(title, displayDimensions[g_display].x +
+        g_window = ios_SDL_CreateWindow(title, displayDimensions[g_display].x +
                       ((displayDimensions[g_display].w - g_viewport_width) >> 1),
                       displayDimensions[g_display].y +
                       ((displayDimensions[g_display].h - g_viewport_height) >> 1),
@@ -637,7 +734,7 @@ bool init_display()
 
                     double scale = double((g_scoreboard_bezel_scale >> 1) / 7.0f);
 
-                    g_scoreboard_window = SDL_CreateWindow(NULL, scoreboard_window_pos_x,
+                    g_scoreboard_window = ios_SDL_CreateWindow(NULL, scoreboard_window_pos_x,
                         scoreboard_window_pos_y, (scale * g_scoreboard_w),
                         (scale * g_scoreboard_h), sdl_scoreboard_flags | SDL_WINDOW_HIDDEN);
 
@@ -856,8 +953,8 @@ bool deinit_display()
         SDL_DestroyTexture(g_scoreboard_texture);
 
     if (g_scoreboard_window) {
-        if (g_scoreboard_renderer) SDL_DestroyRenderer(g_scoreboard_renderer);
-        SDL_DestroyWindow(g_scoreboard_window);
+        if (g_scoreboard_renderer) ios_SDL_DestroyRenderer(g_scoreboard_renderer);
+        ios_SDL_DestroyWindow(g_scoreboard_window);
     }
 
     if (g_scoreboard_blit_surface) SDL_FreeSurface(g_scoreboard_blit_surface);
@@ -896,8 +993,8 @@ bool deinit_display()
     if (g_rtr_texture) SDL_DestroyTexture(g_rtr_texture);
 
     SDL_DestroyTexture(g_overlay_texture);
-    SDL_DestroyRenderer(g_renderer);
-    SDL_DestroyWindow(g_window);
+    ios_SDL_DestroyRenderer(g_renderer);
+    ios_SDL_DestroyWindow(g_window);
 
     g_rtr_texture = NULL;
     g_overlay_texture = NULL;

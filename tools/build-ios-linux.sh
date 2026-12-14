@@ -66,6 +66,34 @@ with tempfile.TemporaryDirectory() as tmp:
     app = tmpdir / "Payload" / "Runner.app"
     if not app.is_dir():
         raise SystemExit("error: Payload/Runner.app missing in iosbox IPA")
+    # The Linux-hosted gen_snapshot cannot emit LC_BUILD_VERSION; inject it so
+    # installd accepts the AOT dylib (mach-o header has zero padding to 16K).
+    appbin = app / "Frameworks" / "App.framework" / "App"
+    if appbin.exists():
+        blob = bytearray(appbin.read_bytes())
+        import struct as _st
+        magic, = _st.unpack("<I", blob[:4])
+        if magic == 0xFEEDFACF:
+            ncmds_off, sizeofcmds_off = 16, 20
+            ncmds, = _st.unpack("<I", blob[ncmds_off:ncmds_off+4])
+            sizeofcmds, = _st.unpack("<I", blob[sizeofcmds_off:sizeofcmds_off+4])
+            end = 32 + sizeofcmds
+            has_build_version = False
+            off = 32
+            for _ in range(ncmds):
+                cmd, size = _st.unpack("<II", blob[off:off+8])
+                if cmd == 0x32:
+                    has_build_version = True
+                    break
+                off += size
+            if not has_build_version:
+                # LC_BUILD_VERSION: platform iOS(2), minos 13.0, sdk 16.0, ntools 0
+                blob[end:end+24] = _st.pack("<IIIIII", 0x32, 24, 2, 13 << 16, 16 << 16, 0)
+                blob[ncmds_off:ncmds_off+4] = _st.pack("<I", ncmds + 1)
+                blob[sizeofcmds_off:sizeofcmds_off+4] = _st.pack("<I", sizeofcmds + 24)
+                appbin.write_bytes(bytes(blob))
+                print("injected LC_BUILD_VERSION into App.framework/App")
+
     dst = app / "Frameworks" / "hypseus.framework"
     if dst.exists():
         shutil.rmtree(dst)

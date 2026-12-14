@@ -39,6 +39,12 @@ dependencies:
   hypseus_bridge:
     path: ../plugins/hypseus_bridge
 
+dependency_overrides:
+  # path_provider_foundation 2.5.0+ uses package:objective_c native
+  # assets, which need Dart_*_DL symbols the iosbox engine does not
+  # export; 2.4.3 is the last method-channel implementation.
+  path_provider_foundation: 2.4.3
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

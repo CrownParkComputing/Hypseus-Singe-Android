@@ -97,16 +97,20 @@ extern "C" int zip_iter_factory(lua_State* L) {
     }
 
     std::string prefix(path);
+
+    // CrownPark packs store zip entries without the leading "singe/" prefix
+    // that legacy scripts embed in paths.
+    if (prefix.compare(0, 6, "singe/") == 0) {
+        prefix = prefix.substr(6);
+    }
     if (!prefix.empty() && prefix.back() != '/') {
         prefix += '/';
     }
 
     *g_zlfs = true;
-    ZipEntry folder = g_zf->getEntry(prefix.c_str());
-    if (!folder.isDirectory()) {
-        return luaL_error(L, "cannot open %s: No such directory in zip", prefix.c_str());
-    }
 
+    // Derive directory contents from entry paths rather than requiring an
+    // explicit directory entry, which many zip writers omit.
     std::set<std::string> child;
     std::vector<ZipEntry> entries = g_zf->getEntries();
 
@@ -114,10 +118,15 @@ extern "C" int zip_iter_factory(lua_State* L) {
         const std::string& name = entry.getName();
         if (name.compare(0, prefix.size(), prefix) == 0) {
             std::string rest = name.substr(prefix.size());
+            if (rest.empty()) continue;
             size_t slash_pos = rest.find('/');
             std::string child_name = (slash_pos == std::string::npos) ? rest : rest.substr(0, slash_pos);
             if (!child_name.empty()) child.insert(child_name);
         }
+    }
+
+    if (child.empty()) {
+        return luaL_error(L, "cannot open %s: No such directory in zip", prefix.c_str());
     }
 
     void* ud = lua_newuserdata(L, sizeof(zip_dir_data));

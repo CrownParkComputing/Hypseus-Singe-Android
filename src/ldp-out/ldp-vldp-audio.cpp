@@ -561,6 +561,18 @@ int g_leftover_samples                = 0;
 // our audio callback
 void ldp_vldp_audio_callback(Uint8 *stream, int len, int unused)
 {
+    {
+        static int s_probe_ticks = 0;
+        static int s_probe_count = 0;
+        s_probe_count++;
+        int now = (int)SDL_GetTicks();
+        if (now - s_probe_ticks > 2000) {
+            fprintf(stderr, "[hypseus] audio callback alive: calls=%d playing=%d\n",
+                    s_probe_count, (int)g_audio_playing);
+            s_probe_ticks = now;
+            s_probe_count = 0;
+        }
+    }
 #ifdef AUDIO_DEBUG
     g_u64CallbackByteCount += len;
     unsigned int uFloodTimer = (GET_TICKS() - g_uCallbackDbgTimer) / 1000;

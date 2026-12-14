@@ -79,6 +79,11 @@ using namespace std;
 #include "io/cmdline.h"
 #include "io/network.h"
 #include "video/video.h"
+#if defined(__APPLE__) && defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+extern void ios_SDL_Quit();
+#define SDL_Quit ios_SDL_Quit
+#endif
+
 #include "video/led.h"
 #include "ldp-out/ldp.h"
 #include "io/error.h"
@@ -122,6 +127,10 @@ unsigned char get_filename(char *s, unsigned char n)
 
 // sets the quit flag
 void set_quitflag() { quitflag = 1; }
+
+// the iOS port runs multiple emulation sessions inside one process, so the
+// quit flag must be cleared between launches (on desktop the process exits).
+void reset_quitflag() { quitflag = 0; }
 
 // returns the quit flag
 unsigned char get_quitflag() { return (quitflag); }
@@ -174,10 +183,28 @@ int hypseus_run(int argc, char **argv, bool set_current_dir)
     // initialize SDL with audio and video subsystems
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK) < 0) {
+    reset_quitflag();
+    fprintf(stderr, "[hypseus] before SDL_Init\n");
+    if (SDL_Init(0) < 0) {
         printerror(SDL_GetError());
         return result_code;
     }
+    fprintf(stderr, "[hypseus] SDL_Init(0) done\n");
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0) {
+        printerror(SDL_GetError());
+        return result_code;
+    }
+    fprintf(stderr, "[hypseus] SDL video up\n");
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) {
+        printerror(SDL_GetError());
+        return result_code;
+    }
+    fprintf(stderr, "[hypseus] SDL audio up\n");
+    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK) < 0) {
+        printerror(SDL_GetError());
+        return result_code;
+    }
+    fprintf(stderr, "[hypseus] SDL joystick up\n");
 
     if ((IMG_Init(imgflags) & imgflags) != imgflags) {
         printerror(IMG_GetError());
@@ -185,6 +212,7 @@ int hypseus_run(int argc, char **argv, bool set_current_dir)
         SDL_Quit();
         return result_code;
     }
+    fprintf(stderr, "[hypseus] IMG_Init done\n");
 
     if (TTF_Init() != 0) {
         printerror(TTF_GetError());
@@ -192,22 +220,27 @@ int hypseus_run(int argc, char **argv, bool set_current_dir)
         SDL_Quit();
         return result_code;
     }
+    fprintf(stderr, "[hypseus] TTF_Init done\n");
 
     // parse the command line (which allocates game and ldp) and continue if no
     // errors this is important!  if game_type or ldp_type fails to allocate
     // g_game and g_ldp, then the program will segfault and hypseus must NEVER
     // segfault!  hehe
+    fprintf(stderr, "[hypseus] before parse_cmd_line\n");
     if (parse_cmd_line(argc, argv)) {
+        fprintf(stderr, "[hypseus] parse_cmd_line ok\n");
         // MATT : we have to wait until after the command line is parsed before
         // we do anything with the LEDs in case the
         // user does not enable them
         remember_leds(); // memorizes the status of keyboard leds
         change_led(false, false, false); // turns all keyboard leds off
+        fprintf(stderr, "[hypseus] leds done\n");
 
         // MAC : we also have to wait after the command line is parsed before
         // knowing if we want loging or not.
         if (!log_was_disabled)
             reset_logfile(argc, argv);
+        fprintf(stderr, "[hypseus] logfile ready\n");
 
         // if the display initialized properly
         // MAC: init_display() call moved to the sdl_video_run thread: it's now

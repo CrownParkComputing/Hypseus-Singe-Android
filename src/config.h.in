@@ -22,6 +22,11 @@
 #define LINUX
 #endif
 
+/* iOS is a POSIX platform: needs UNIX for mkdir/unistd paths */
+#ifdef TARGET_IOS
+#define UNIX
+#endif
+
 #ifdef TARGET_WINDOWS
 #ifndef WIN32
 #define WIN32

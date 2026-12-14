@@ -30,7 +30,10 @@ private final class LaunchContext {
 
   func run() -> Int32 {
     FileManager.default.changeCurrentDirectoryPath(homeDir)
-    return mainFn(argc, argv)
+    NSLog("[hypseus-bridge] emulator thread entering HypseusMain")
+    let code = mainFn(argc, argv)
+    NSLog("[hypseus-bridge] HypseusMain exited with %d", code)
+    return code
   }
 
   deinit {
@@ -208,16 +211,35 @@ public final class HypseusBridgePlugin: NSObject, FlutterPlugin {
       result(FlutterError(code: "core_missing", message: "hypseus.framework could not be loaded", details: nil))
       return
     }
+    NSLog("[hypseus-bridge] core loaded, launching args=%@", args.joined(separator: " "))
+    // The core's printf output is fully buffered when stdout is not a TTY;
+    // force unbuffered so it reaches the captured device log immediately.
+    setvbuf(stdout, nil, _IONBF, 0)
+    setvbuf(stderr, nil, _IONBF, 0)
 
     sdlSetMainReady?()
+
+// SDL's UIKit video driver expects the application runloop; bringing the
+    // video subsystem up on the main thread here means the emulator thread's
+    // own SDL_Init finds it already initialized (SDL refcounting) and any
+    // main-thread-only setup has been performed on the real main thread.
+    if !Thread.isMainThread {
+      DispatchQueue.main.sync {
+        preinitSdlVideo()
+      }
+    } else {
+      preinitSdlVideo()
+    }
     running = true
     showTouchControls()
+    hoistSdlWindow(attempts: 40)
 
     let fullArgs = ["hypseus"] + args
     let context = LaunchContext(mainFn: mainFn, args: fullArgs, homeDir: homeDir) { [weak self] code in
       DispatchQueue.main.async {
         self?.running = false
         self?.hideTouchControls()
+        self?.hideSdlWindows()
         self?.channel?.invokeMethod("onExit", arguments: ["code": code])
       }
     }
@@ -241,6 +263,22 @@ public final class HypseusBridgePlugin: NSObject, FlutterPlugin {
       hideTouchControls()
       result(FlutterError(code: "thread_failed", message: "Could not start the emulator thread", details: nil))
     }
+  }
+
+  private typealias InitSubSystemFn = @convention(c) (UInt32) -> Int32
+
+  private func preinitSdlVideo() {
+    guard let handle = libraryHandle else { return }
+    guard let pointer = dlsym(handle, "SDL_InitSubSystem") else { return }
+    let initSubSystem = unsafeBitCast(pointer, to: InitSubSystemFn.self)
+    // SDL_INIT_VIDEO = 0x20; the SDL core itself is initialized implicitly.
+    let videoResult = initSubSystem(0x20)
+    var errorText = "?"
+    if let errorPointer = dlsym(handle, "SDL_GetError"),
+       let cstr = unsafeBitCast(errorPointer, to: (@convention(c) () -> UnsafePointer<CChar>?).self)() {
+      errorText = String(cString: cstr)
+    }
+    NSLog("[hypseus-bridge] main-thread SDL video preinit result=%d error=%@", videoResult, errorText)
   }
 
   private func pushSdlEvent(type: UInt32, scancode: Int32? = nil, pressed: Bool = false) {
@@ -310,5 +348,68 @@ public final class HypseusBridgePlugin: NSObject, FlutterPlugin {
   private func hideTouchControls() {
     overlayWindow?.isHidden = true
     overlayWindow = nil
+  }
+
+  // SDL creates its own UIWindow inside the emulator thread. Because the
+  // Flutter scene window is already key, the SDL window can end up behind it
+  // (the game runs but nothing is visible). Poll briefly after launch and
+  // raise any SDL window above the Flutter window, keeping it below the
+  // touch-controls overlay (alert + 2).
+  private func hideSdlWindows() {
+    for scene in UIApplication.shared.connectedScenes {
+      guard let windowScene = scene as? UIWindowScene else { continue }
+      for window in windowScene.windows {
+        let className = NSStringFromClass(type(of: window))
+        let controllerName = window.rootViewController.map { NSStringFromClass(type(of: $0)) } ?? ""
+        if window !== overlayWindow,
+           className.contains("SDL") || controllerName.contains("SDL") {
+          window.isHidden = true
+        }
+      }
+    }
+    // The SDL window can sit above the Flutter window even when hidden state
+    // is ambiguous; also re-assert the Flutter window as key.
+    for scene in UIApplication.shared.connectedScenes {
+      guard let windowScene = scene as? UIWindowScene else { continue }
+      for window in windowScene.windows {
+        let controllerName = window.rootViewController.map { NSStringFromClass(type(of: $0)) } ?? ""
+        if controllerName.contains("Flutter") {
+          window.windowLevel = UIWindow.Level.normal
+          window.isHidden = false
+          window.makeKeyAndVisible()
+        }
+      }
+    }
+  }
+
+  private func hoistSdlWindow(attempts: Int) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+      guard let self, self.running else { return }
+      var found = false
+      for scene in UIApplication.shared.connectedScenes {
+        guard let windowScene = scene as? UIWindowScene else { continue }
+        for window in windowScene.windows {
+          let className = NSStringFromClass(type(of: window))
+          let controllerName = window.rootViewController.map { NSStringFromClass(type(of: $0)) } ?? ""
+          if attempts == 40 || attempts == 20 || attempts == 1 {
+            NSLog("[hypseus-bridge] window %@ ctrl=%@ level=%f hidden=%d frame=%@ key=%d",
+                  className, controllerName, window.windowLevel.rawValue,
+                  window.isHidden ? 1 : 0, NSCoder.string(for: window.frame), window.isKeyWindow ? 1 : 0)
+          }
+          if window !== self.overlayWindow,
+             className.contains("SDL") || controllerName.contains("SDL") {
+            if window.windowLevel != UIWindow.Level.alert + 1 {
+              window.windowLevel = UIWindow.Level.alert + 1
+            }
+            window.isHidden = false
+            window.makeKeyAndVisible()
+            found = true
+          }
+        }
+      }
+      if !found && attempts > 0 {
+        self.hoistSdlWindow(attempts: attempts - 1)
+      }
+    }
   }
 }

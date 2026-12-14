@@ -16,6 +16,10 @@
 #ifdef UNIX
 // for mkdir
 #include <sys/stat.h>
+#include <unistd.h>
+#include <cerrno>
+#include <cstring>
+#include <cstdio>
 #include <sys/types.h>
 #endif
 
@@ -155,19 +159,50 @@ string homedir::find_romfile(string fileName, bool bFallback)
 
 void homedir::create_dirs(const string &s) {
 
-    size_t dir = s.find_last_of("/");
-    string p = s.substr(0, ++dir);
+    // Correct-by-construction mkdir -p: walk every component of the absolute
+    // target path and mkdir each one unconditionally (EEXIST is fine). The
+    // previous implementation relied on cwd-relative existence probes, which
+    // broke whenever the process working directory differed from the homedir
+    // or when m_ramdir was set (the ramdir prefix was never prepended).
 
-    for (size_t i = 0; i < p.length(); i++) {
-        if (p[i] == '/') {
-            string sub = p.substr(0, i);
-            if (!mpo_file_exists(sub.c_str())) {
-                if (m_ramdir.empty()) {
-                    make_dir(m_homedir + "/" + sub);
-                } else {
-                    make_dir(sub);
-                }
+    string rel = s;
+    size_t dir = rel.find_last_of("/");
+    if (dir == string::npos) return;
+    rel = rel.substr(0, dir);
+
+    string base = m_ramdir.empty() ? m_homedir : m_ramdir;
+    string full = base + "/" + rel;
+
+    {
+        char cwdbuf[1024] = {0};
+        const char *cw = getcwd(cwdbuf, sizeof(cwdbuf));
+        fprintf(stderr, "[hypseus] create_dirs: homedir='%s' ramdir='%s' rel='%s' full='%s' cwd='%s'\n",
+                m_homedir.c_str(), m_ramdir.c_str(), rel.c_str(), full.c_str(),
+                cw ? cw : "?");
+    }
+
+    string cur;
+    size_t i = 0;
+    if (!full.empty() && full[0] == '/') {
+        cur = "/";
+        i = 1;
+    }
+    while (i <= full.size()) {
+        size_t slash = full.find('/', i);
+        string comp = (slash == string::npos) ? full.substr(i) : full.substr(i, slash - i);
+        if (!comp.empty()) {
+            if (!cur.empty() && cur.back() != '/') cur += "/";
+            cur += comp;
+            unsigned int ou = umask(022);
+            int mk = mkdir(cur.c_str(), 0777);
+            int e = errno;
+            umask(ou);
+            if (mk != 0 && e != EEXIST) {
+                fprintf(stderr, "[hypseus] create_dirs mkdir(%s) failed: errno=%d: %s\n",
+                        cur.c_str(), e, strerror(e));
             }
         }
+        if (slash == string::npos) break;
+        i = slash + 1;
     }
 }

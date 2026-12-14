@@ -37,6 +37,8 @@
 #include <vector>
 #include <ctime>
 #include <fstream>
+#include <cerrno>
+#include <cstring>
 
 using namespace std;
 using namespace libzippp;
@@ -428,6 +430,25 @@ static void sep_set_rampath()
 
                      lua_rampath(name.c_str(), rampath, REWRITE_MAXPATH);
 
+                     // CrownPark packs omit the "singe/" component from ram
+                     // paths, but scripts expect ram/singe/<game>/...
+                     {
+                         std::string rp = rampath;
+                         size_t pos = std::string::npos;
+                         if (rp.rfind("ram/", 0) == 0) pos = 0;
+                         else {
+                             size_t p2 = rp.rfind("/ram/");
+                             if (p2 != std::string::npos) pos = p2 + 1;
+                         }
+                         if (pos != std::string::npos) {
+                             std::string rest = rp.substr(pos + 4);
+                             if (rest.rfind("singe/", 0) != 0) {
+                                 rp = rp.substr(0, pos + 4) + "singe/" + rest;
+                                 snprintf(rampath, REWRITE_MAXPATH, "%s", rp.c_str());
+                             }
+                         }
+                     }
+
                      if (!mpo_file_exists(rampath)) {
 
                          g_homedir.create_dirs(rampath);
@@ -442,7 +463,7 @@ static void sep_set_rampath()
 
                          } else {
 
-                             LOGE << sep_fmt("Error copying zip ramfile: %s", rampath);
+                             LOGE << sep_fmt("Error copying zip ramfile: %s (errno=%d: %s)", rampath, errno, strerror(errno));
                              g_pSingeIn->set_quitflag();
                          }
                      }
@@ -1374,11 +1395,15 @@ static SDL_RWops* sep_unzip(std::string s)
 
     if (g_zf->isOpen()) {
         m_zipList = g_zf->getEntries();
+        std::string sStripped = s;
+        if (sStripped.compare(0, 6, "singe/") == 0)
+            sStripped = sStripped.substr(6);
         for (m_iter = m_zipList.begin(); m_iter != m_zipList.end(); ++m_iter) {
              ZipEntry m_zipList = *m_iter;
              std::string name = m_zipList.getName();
 
-             if (name.find(s) != std::string::npos) {
+             if (name.find(s) != std::string::npos ||
+                 name.find(sStripped) != std::string::npos) {
                  found = m_zipList.readAsBinary();
                  size = m_zipList.getSize();
                  break;
@@ -4922,12 +4947,19 @@ static int sep_doluafile(lua_State *L)
 
             m_zipList = g_zf->getEntries();
 
+            // CrownPark packs store zip entries without the leading "singe/"
+            // prefix that legacy scripts embed in MYDIR, so match both forms.
+            std::string fileStripped = file;
+            if (fileStripped.compare(0, 6, "singe/") == 0)
+                fileStripped = fileStripped.substr(6);
+
             for (m_iter = m_zipList.begin(); m_iter != m_zipList.end(); ++m_iter) {
 
                 ZipEntry zipEntry = *m_iter;
                 std::string name = zipEntry.getName();
 
-                if (name.find(file) != std::string::npos) {
+                if (name.find(file) != std::string::npos ||
+                    name.find(fileStripped) != std::string::npos) {
                     entry = static_cast<char*>(zipEntry.readAsBinary());
                     size = zipEntry.getSize();
                     found = name;

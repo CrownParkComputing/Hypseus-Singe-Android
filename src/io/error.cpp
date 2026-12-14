@@ -64,10 +64,10 @@ void printerror(const char *s)
     if (!plog::get())
 #ifdef LINUX
         fprintf(stderr, "[ error ] \033[31;1m%s\033[0m\n", s);
-#elif __APPLE__
+#elif defined(__APPLE__) && !defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", s, NULL);
 #else
-        return;
+        fprintf(stderr, "[ error ] %s\n", s);
 #endif
 }
 
@@ -128,7 +128,7 @@ void printusage()
 
 #ifdef WIN32
     MessageBox(NULL, usage.c_str(), "Usage", MB_OK | MB_ICONINFORMATION);
-#elif __APPLE__
+#elif defined(__APPLE__) && !defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Usage", usage.c_str(), NULL);
 #else
     fprintf(stdout, "%s", usage.c_str());

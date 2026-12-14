@@ -51,6 +51,20 @@ set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON  CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(SDL2)
 
+# iOS: SDL2's UIKit backend creates its window sceneless and it never becomes
+# visible on modern iOS; patch the fetched sources before they are compiled.
+# The patch script is idempotent, so cached source trees are fine too.
+if(IOS)
+    FetchContent_GetProperties(SDL2)
+    execute_process(
+        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tools/patch-sdl-uikit.sh" "${sdl2_SOURCE_DIR}"
+        RESULT_VARIABLE _sdl_patch_result
+    )
+    if(NOT _sdl_patch_result EQUAL 0)
+        message(FATAL_ERROR "patch-sdl-uikit.sh failed")
+    endif()
+endif()
+
 # ---- SDL2_image ----
 hypseus_fetchcontent_declare(SDL2_image
     sdl2_image-src

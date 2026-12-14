@@ -25,6 +25,7 @@
 */
 
 #include <time.h>
+#include <cstdio>
 #include <cmath>
 #include "config.h"
 
@@ -452,6 +453,7 @@ bool singe::handle_cmdline_arg(const char *arg)
     char s[len]              = {0};
     int i;
 
+    fprintf(stderr, "[hypseus] singe handle arg: '%s'\n", arg);
     if (!bInit) {
         g_game->set_overlay_upgrade(GAME_OVERLAY_UPGRADE, true);
         g_game->set_dynamic_overlay(true);
@@ -526,6 +528,7 @@ bool singe::handle_cmdline_arg(const char *arg)
                 m_strDataPaths += '/';
             g_game->set_es_flag(true);
         }
+        fprintf(stderr, "[hypseus] singedir handled\n");
     }
     else if (strcasecmp(arg, "-fullalpha") == 0) {
 

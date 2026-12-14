@@ -351,8 +351,8 @@ bool safe_dir(const char *s, int len)
             && c != '.'
             && c != '-'
             && c != '_'
-#ifdef _WIN32
             && c != ' '
+#ifdef _WIN32
             && c != ':'
             && c != '\\'
 #endif

@@ -111,7 +111,7 @@ bool invalid_arg(const char *s)
 bool parse_homedir()
 {
     bool result      = true;
-    char s[81]       = {0};
+    char s[1024]       = {0};
     char e[128];
     bool bHomeDirSet = false; // whether set_homedir was called
 
@@ -191,7 +191,7 @@ bool parse_homedir()
 // found and valid (or not found)
 bool parse_romdir() {
     bool result = true;
-    char s[81] = {0};
+    char s[1024] = {0};
     char e[128];
 
     for (;;) {
@@ -220,7 +220,7 @@ bool parse_romdir() {
 
 bool parse_ramdir() {
     bool result = true;
-    char s[81] = {0};
+    char s[1024] = {0};
     char e[128];
 
     for (;;) {
@@ -251,7 +251,7 @@ bool parse_ramdir() {
 // negate this in a later argument.
 bool parse_subsystems() {
     bool result = true;
-    char s[81] = {0};
+    char s[1024] = {0};
 
     for (;;) {
         get_next_word(s, sizeof(s));
@@ -278,7 +278,7 @@ bool parse_game_type()
     // Exception is for a 'base' game name such as 'dle2' which doesn't specify
     // 2.0, or 2.1 version
     bool bSGNMatches = true;
-    char s[81]       = {0};
+    char s[1024]       = {0};
     char e[128];
 
     // first thing we need to get from the command line is the game type
@@ -553,7 +553,7 @@ bool parse_game_type()
 bool parse_ldp_type()
 {
     bool result = true;
-    char s[81]  = {0};
+    char s[1024]  = {0};
 
     get_next_word(s, sizeof(s));
 
@@ -593,11 +593,24 @@ bool parse_cmd_line(int argc, char **argv)
     g_arg_index = 1; // skip name of executable from command line
 
     // if game and ldp types are correct
-    if (parse_subsystems() && parse_romdir() && parse_ramdir() && parse_homedir() &&
-            parse_game_type() && parse_ldp_type()) {
+    fprintf(stderr, "[hypseus] parse: before subsystems\n");
+    bool bsub = parse_subsystems();
+    fprintf(stderr, "[hypseus] parse: subsystems=%d\n", bsub);
+    bool brom = bsub && parse_romdir();
+    fprintf(stderr, "[hypseus] parse: romdir=%d\n", brom);
+    bool bram = brom && parse_ramdir();
+    fprintf(stderr, "[hypseus] parse: ramdir=%d\n", bram);
+    bool bhome = bram && parse_homedir();
+    fprintf(stderr, "[hypseus] parse: homedir=%d\n", bhome);
+    bool bgame = bhome && parse_game_type();
+    fprintf(stderr, "[hypseus] parse: game_type=%d\n", bgame);
+    bool bldp = bgame && parse_ldp_type();
+    fprintf(stderr, "[hypseus] parse: ldp_type=%d\n", bldp);
+    if (bsub && brom && bram && bhome && bgame && bldp) {
         // while we have stuff left in the command line to parse
         for (;;) {
             get_next_word(s, sizeof(s));
+            fprintf(stderr, "[hypseus] parse arg: '%s'\n", s);
 
             // if there is nothing left for us to parse, break out of the while
             // loop
