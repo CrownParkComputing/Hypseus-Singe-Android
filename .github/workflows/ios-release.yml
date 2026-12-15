@@ -138,7 +138,7 @@ jobs:
           s = s.replace(bundle_line, bundle_line + signing_lines)
           p.write_text(s)
           PY
-          flutter build ios --release --no-codesign
+          flutter build ios --release --no-codesign --build-number "${GITHUB_RUN_NUMBER}"
           xcodebuild archive \
             -workspace ios/Runner.xcworkspace \
             -scheme Runner \
